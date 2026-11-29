@@ -74,77 +74,93 @@ class SettingsScreen extends StatelessWidget {
             const SizedBox(height: 8),
 
             // ── Account Section ──────────────────────────────────
-            // A guest reaches this screen from the guest Profile tab's own
-            // Settings entry (2026-11-29), and every row here is about an
-            // account they do not have yet: Account & Security with no
-            // session, Switch Account with nothing to switch, foot size and
-            // addresses that belong to a signed-in customer. Theme, Legal
-            // and Support are what a guest came for, so the section is
-            // absent without a session rather than present and inert.
-            if (auth.isAuthenticated) ...[
-              _sectionHeader('Account'),
-              _buildSection([
+            // Shown to a guest too (2026-11-29). This screen is where someone
+            // goes to find out what settings the app has at all, and dropping a
+            // whole section made it look as though there was nothing to manage.
+            // Every row in it does belong to an account, so the logic lives in
+            // the tap: [_openAccountScreen] asks for an account first and only
+            // opens the screen once there is one. Rows that would write
+            // something (a foot size, an address) are exactly the rows that must
+            // not work silently for a guest — they are the ones gated. Theme,
+            // Legal and Support need no session and open straight away.
+            _sectionHeader('Account'),
+            _buildSection([
+              _settingsRow(
+                context: context,
+                icon: Icons.security_outlined,
+                title: 'Account & Security',
+                subtitle: auth.isAuthenticated
+                    ? null
+                    : 'Sign in to manage your account',
+                onTap: () => _openAccountScreen(
+                  context,
+                  const AccountSecurityScreen(),
+                  reason:
+                      'Account & Security is about your account — sign in and '
+                      'this screen opens on it.',
+                ),
+              ),
+              // Customer-only: a seller has no foot profile and no delivery
+              // address book, so both rows would only drop them into empty
+              // customer screens. Gated on `roleCustomer` rather than "not a
+              // seller", so an admin does not inherit them either — the same
+              // convention the profile screen's rows use. A guest has no role
+              // at all and is browsing as a customer, so the rows are shown and
+              // the tap asks for the account.
+              //
+              // This screen is reachable from the seller profile's settings
+              // icon (it is the only way a seller picks Light/Dark), which is
+              // why the gate lives here rather than on the entry point.
+              if (!auth.isAuthenticated ||
+                  auth.userRole == AppConstants.roleCustomer) ...[
+                // ONE entry for the foot size. The AR scan (Foot Size 2.0) and
+                // manual entry are swipable panels inside, so the two paths
+                // cannot drift apart in the menu. The subtitle names the current
+                // value and where it came from, so the customer can see what the
+                // app believes before changing it; a guest is told what signing
+                // in would do with it instead.
                 _settingsRow(
                   context: context,
-                  icon: Icons.security_outlined,
-                  title: 'Account & Security',
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const AccountSecurityScreen(),
-                      ),
-                    );
-                  },
+                  icon: Icons.straighten_outlined,
+                  title: 'Size Your Foot',
+                  subtitle: auth.isAuthenticated
+                      ? footProfileSummary(auth.profile)
+                      : 'Sign in to save your size',
+                  onTap: () => _openAccountScreen(
+                    context,
+                    const SizeYourFootScreen(),
+                    reason:
+                        'Your size is saved on your account so every product '
+                        'page can fit-check against it. Sign in to keep one.',
+                  ),
                 ),
-                // Customer-only: a seller has no foot profile and no delivery
-                // address book, so both rows would only drop them into empty
-                // customer screens. Gated on `roleCustomer` rather than "not a
-                // seller", so an admin does not inherit them either — the same
-                // convention the profile screen's rows use.
-                //
-                // This screen is reachable from the seller profile's settings
-                // icon (it is the only way a seller picks Light/Dark), which is
-                // why the gate lives here rather than on the entry point.
-                if (auth.userRole == AppConstants.roleCustomer) ...[
-                  // ONE entry for the foot size. The AR scan (Foot Size 2.0) and
-                  // manual entry are swipable panels inside, so the two paths
-                  // cannot drift apart in the menu. The subtitle names the current
-                  // value and where it came from, so the customer can see what the
-                  // app believes before changing it.
-                  _settingsRow(
-                    context: context,
-                    icon: Icons.straighten_outlined,
-                    title: 'Size Your Foot',
-                    subtitle: footProfileSummary(auth.profile),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const SizeYourFootScreen(),
-                        ),
-                      );
-                    },
+                _settingsRow(
+                  context: context,
+                  icon: Icons.location_on_outlined,
+                  title: 'My Addresses',
+                  subtitle: auth.isAuthenticated
+                      ? null
+                      : 'Sign in to save addresses',
+                  onTap: () => _openAccountScreen(
+                    context,
+                    const AddressBookScreen(),
+                    reason:
+                        'Delivery addresses belong to your account — sign in '
+                        'and they are ready at checkout.',
                   ),
-                  _settingsRow(
-                    context: context,
-                    icon: Icons.location_on_outlined,
-                    title: 'My Addresses',
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const AddressBookScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                ),
+              ],
+              // Nothing to switch without a session, so this row stays behind
+              // sign-in rather than prompting for one: it is not a way to get
+              // an account, it is a way to move between two.
+              if (auth.isAuthenticated)
                 _settingsRow(
                   context: context,
                   icon: Icons.swap_horiz,
                   title: 'Switch Account',
                   onTap: () => _openSwitchAccount(context),
                 ),
-              ]),
-            ],
+            ]),
             const SizedBox(height: 16),
 
             // ── Appearance Section ───────────────────────────────
@@ -316,6 +332,26 @@ class SettingsScreen extends StatelessWidget {
       ),
       ),
     );
+  }
+
+  /// Opens a screen that belongs to an account, asking for the account first.
+  ///
+  /// [requireSignIn] is a no-op when a session already exists, so signed-in and
+  /// guest taps take the same path — there is no second, unguarded call site to
+  /// forget when a new account row is added. The navigator is captured before
+  /// the prompt because the form the gate pushes sits above this route, and the
+  /// screen is only pushed once the shopper actually has an account.
+  Future<void> _openAccountScreen(
+    BuildContext context,
+    Widget screen, {
+    required String reason,
+  }) async {
+    final navigator = Navigator.of(context);
+    final route = MaterialPageRoute<void>(builder: (_) => screen);
+
+    if (!await requireSignIn(context, reason: reason)) return;
+    if (!navigator.mounted) return;
+    await navigator.push(route);
   }
 
   // ── Appearance ───────────────────────────────────────────────
