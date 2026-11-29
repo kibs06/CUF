@@ -307,7 +307,7 @@ void main() {
     test('the catalogue fact is asked, not inferred from the prefetch', () {
       // _productHasLiveModelRow reads the table directly (one indexed read), so
       // "this product has a model" cannot be corrupted by the very prefetch the
-      // hint diagnoses. And a failed read leaves null — silence, never a wolf.
+      // hint diagnoses. A failed read leaves null — unanswered, never "no model"
       final fact = between(
         productScreen,
         'bool? _productHasLiveModelRow;',
@@ -321,6 +321,60 @@ void main() {
       );
       expect(check, contains(".eq('status', 'active')"));
       expect(check, contains('catch (_)'));
+    });
+
+    test('an unanswered catalogue read is a fault with words, not silence', () {
+      // ⚠️ 2026-11-29: the one hole left by the rule above. When the one-row read
+      // errors it leaves `_productHasLiveModelRow` null, and when the prefetch
+      // has not even started (no size picked yet — `_prefetchTryOnModel` returns
+      // early) there is no `failed` outcome either. The icon stayed hidden and
+      // the notice stayed quiet, so a product with a real model had no 3D entry
+      // at all and nothing to tap. The errored read is now its own fact and it
+      // earns the hint's sentence and its Retry.
+      final check = between(
+        productScreen,
+        'Future<void> _checkLiveModelRow()',
+        '/// The prefetch, rebuilt',
+      );
+      expect(
+        check,
+        contains('_liveModelRowCheckFailed = true'),
+        reason:
+            'an errored read must be remembered — null alone cannot tell '
+            '"unanswered" from "never asked"',
+      );
+      final helper = between(
+        productScreen,
+        'Widget _shoePreviewNotice()',
+        '\n  /// Fetch inventory',
+      );
+      expect(helper, contains('final rowCheckFailed ='));
+      expect(helper, contains('_liveModelRowCheckFailed'));
+      expect(
+        helper,
+        contains('_productHasLiveModelRow == null'),
+        reason:
+            'an errored read leaves the fact null, so it must not be read as '
+            'the catalogue saying "no model"',
+      );
+      expect(
+        helper,
+        contains('(_productHasLiveModelRow == true || rowCheckFailed)'),
+        reason:
+            'a known live row and an unanswered read are both reasons to speak',
+      );
+      final retry = between(
+        productScreen,
+        'Future<void> _retryShoePreview()',
+        '\n  /// Records the prefetch',
+      );
+      expect(
+        retry,
+        contains('unawaited(_checkLiveModelRow())'),
+        reason:
+            'with no size picked the prefetch is skipped, so the Retry on this '
+            'hint would otherwise re-run nothing at all',
+      );
     });
 
     test('the grace-period timer exists, and is cancelled in dispose', () {

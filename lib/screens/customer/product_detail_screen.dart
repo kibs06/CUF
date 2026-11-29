@@ -1367,6 +1367,11 @@ class _ProductDetailViewState extends State<_ProductDetailView>
   Future<void> _retryShoePreview() async {
     if (_retryingPrefetch) return;
     setState(() => _retryingPrefetch = true);
+    // The catalogue read is re-asked when it has not answered: the prefetch is
+    // skipped entirely while no size is picked ([_prefetchTryOnModel]'s guard),
+    // so on the page this hint exists for, the errored read is the only thing a
+    // Retry can act on. A successful answer clears [_liveModelRowCheckFailed].
+    if (_productHasLiveModelRow == null) unawaited(_checkLiveModelRow());
     _prefetchTryOnModel();
     // Give the attempt a beat to fail or land before the hint comes back; the
     // result itself lands through `_recordTryOnAvailability` either way.
@@ -1414,9 +1419,24 @@ class _ProductDetailViewState extends State<_ProductDetailView>
   /// directly from the table the way the catalogue itself would answer, and so
   /// independent of the prefetch's own luck (its failure to resolve is one of
   /// the things this fact exists to distinguish). Cheap: one indexed read, once.
-  /// Never blocks anything — if it errors, the page stays silent rather than
-  /// crying wolf on every model-less product.
+  /// Never blocks anything, and its three answers are three different facts:
+  /// `true` (a live row), `false` (the catalogue being honest — nothing to show)
+  /// and `null` (not answered yet). A read that *errors* is the fourth case and
+  /// it is kept apart from "no model" by [_liveModelRowCheckFailed]: a network
+  /// blip is a fault the customer can retry, not a product without a model.
   bool? _productHasLiveModelRow;
+
+  /// True when the read above **errored**, rather than answered.
+  ///
+  /// ⚠️ **This is the state that used to be silence** (2026-11-29). `null` kept
+  /// the icon off the page (nothing said this product has a model) and the
+  /// notice quiet (it keyed on a live row), so a product with a real model — on
+  /// a phone whose one-row read hit a mobile-data blip while the prefetch had
+  /// not even started — lost its only 3D entry with nothing on screen to tap.
+  /// The failure is remembered here so [_shoePreviewNotice] can say its sentence
+  /// and offer Retry. It still draws no icon: an icon on an unknown fact opens a
+  /// viewer that can only apologise.
+  bool _liveModelRowCheckFailed = false;
 
   Future<void> _checkLiveModelRow() async {
     try {
@@ -1427,9 +1447,15 @@ class _ProductDetailViewState extends State<_ProductDetailView>
           .eq('status', 'active')
           .limit(1);
       if (!mounted) return;
-      setState(() => _productHasLiveModelRow = (rows as List).isNotEmpty);
+      setState(() {
+        _productHasLiveModelRow = (rows as List).isNotEmpty;
+        _liveModelRowCheckFailed = false;
+      });
     } catch (_) {
-      // No answer is a valid answer: leave null, the page stays silent.
+      // Unanswered, not absent: the catalogue fact stays null and the failure is
+      // remembered, so the notice can tell the two apart once it speaks.
+      if (!mounted) return;
+      setState(() => _liveModelRowCheckFailed = true);
     }
   }
 
@@ -1619,16 +1645,32 @@ class _ProductDetailViewState extends State<_ProductDetailView>
     if (!decision.shown || model == null) {
       // Words for every hidden state on a product that HAS a live model — the // v1.0.35 rule was too tight twice over: a resolve-phase failure computed // reason `noModel` and was excluded by the no-model-should-be-quiet rule; // a prefetch that never completed (result null) was silent because // "modelNotReady" was presumed transient. Both hid a fault the customer // could have recovered from with one tap.
       //
-      // The one state that must stay silent is a product with genuinely no // model AND no prefetch failure — the catalogue being honest. Everything // else on such a product is a fault with words: a resolve or download // failure gets Retry immediately, and a still-null result (prefetch never // ran — no size yet, or it is hung) gets Retry after the grace period.
+      // The one state that must stay silent is a product with genuinely no
+      // model AND no prefetch failure — the catalogue being honest. Everything
+      // else on such a product is a fault with words: a resolve or download
+      // failure gets Retry immediately, and a still-null result (prefetch never
+      // ran — no size yet, or it is hung) gets Retry after the grace period.
+      //
+      // ⚠️ **An unanswered read is not "no model"** (2026-11-29). The row check
+      // can error and leave `_productHasLiveModelRow` null; that used to read as
+      // a catalogue with nothing on this product, while both the icon and this
+      // helper stayed silent — the entry gone, with nothing to tap. An errored
+      // read is its own fact ([_liveModelRowCheckFailed]) and it earns the same
+      // words as any other fault, after the same grace period. Retry re-asks it.
       final hasLiveModel = _tryOnPrefetchResult?.spec != null;
       final failed =
           _tryOnPrefetchResult?.outcome == TryOnPrefetchOutcome.failed;
+      // The catalogue read errored, so "no model" was never learned — the one
+      // hidden state that is neither a live row nor a failed prefetch, and the
+      // only one the rule above would still have read as the catalogue talking.
+      final rowCheckFailed =
+          _liveModelRowCheckFailed && _productHasLiveModelRow == null;
       final stuck =
           AppConstants.shoePreviewEnabled &&
           !hasLiveModel &&
           !failed &&
           _previewWaitedTooLong &&
-          _productHasLiveModelRow == true; // catalog fact, not prefetch luck
+          (_productHasLiveModelRow == true || rowCheckFailed);
       if (AppConstants.shoePreviewEnabled && (failed || stuck)) {
         return Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 12),
