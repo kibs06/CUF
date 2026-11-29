@@ -1,12 +1,12 @@
 {
-  "latest_version": "1.0.95",
-  "apk_url": "https://github.com/kibs06/CUF/releases/download/v1.0.95/app-release-1.0.95.apk",
-  "released_at": "2026-11-22",
+  "latest_version": "1.0.96",
+  "apk_url": "https://github.com/kibs06/CUF/releases/download/v1.0.96/app-release-1.0.96.apk",
+  "released_at": "2026-11-29",
   "notes": [
-    "Browse the shop with no account: products, stores and reviews are open on a fresh install, and sign-in is asked for only when you add to cart, buy, or open your profile",
-    "The sign-in form now opens above the page you were on and closes itself, so signing in returns you to the product and finishes what you tapped",
-    "Code screens (new device, e-mail confirmation, password reset) are no longer hidden behind the sign-in form",
-    "The three-slide intro is gone — the app opens straight on the storefront",
-    "Product image dots no longer overflow on small cards"
+    "Open Settings as a guest: the gear is in the top-right corner of Profile, and the account rows only ask you to sign in when they would save something",
+    "Size Your Foot now opens for everyone — measuring is free, and saving a size asks for an account",
+    "Saving a scan result no longer does nothing while signed out; it asks you to sign in and then keeps the result",
+    "Offline, the \"No internet connection\" band contracts into a small spinner after five seconds instead of sitting across the page",
+    "Offline 3D previews remember which models are already on the phone, so the 3D button appears only when the model is really there"
   ]
 }
