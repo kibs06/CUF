@@ -11,7 +11,6 @@ import '../../widgets/cart_icon_button.dart';
 import '../../widgets/double_back_to_exit.dart';
 import '../../widgets/hide_on_scroll_bottom_bar.dart';
 import '../../widgets/keep_alive_page.dart';
-import '../../widgets/sole_card.dart';
 import '../../widgets/sole_bottom_nav.dart';
 import '../../widgets/update_overlay.dart';
 import 'customer_home_screen.dart';
@@ -100,9 +99,6 @@ class _CustomerShellState extends State<CustomerShell> {
             'Your orders, addresses and saved shoe size live in your account. '
             'Create one when you are ready — browsing stays open.',
         onBrowse: browse,
-        // Theme, About, Terms, Help: none of it needs an account, and offline
-        // this is the only Profile content that can work at all.
-        showSettings: true,
       ),
     ];
   }
@@ -232,21 +228,22 @@ class _CustomerShellState extends State<CustomerShell> {
           backgroundColor: AppConstants.surfaceLight,
           elevation: 0,
           automaticallyImplyLeading: false,
-          // Settings is an account surface too — a guest has nothing to set.
+          // The same top-right gear a signed-in shopper gets. Settings is not an
+          // account surface — Light / Dark, About, Terms, What's New and Help all
+          // work with no session — so a guest is not shown a different page.
           actions: [
-            if (!widget.guest)
-              IconButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                  );
-                },
-                tooltip: 'Settings',
-                icon: Icon(
-                  Icons.settings_outlined,
-                  color: AppConstants.secondary,
-                ),
+            IconButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                );
+              },
+              tooltip: 'Settings',
+              icon: Icon(
+                Icons.settings_outlined,
+                color: AppConstants.secondary,
               ),
+            ),
           ],
         );
       default:
@@ -265,16 +262,18 @@ class _CustomerShellState extends State<CustomerShell> {
 /// sign-in on the reasoning that a guest has nothing to set, but the screen is
 /// mostly things that need no session and no connection: Light / Dark, About,
 /// Terms, What's New, Help. A shopper who cannot sign in — offline, no account
-/// yet — was left with no way to even change the theme, so this page offers the
-/// same entry the signed-in Profile page does. [_showSettings] is on only for
-/// the Profile tab: the Notifications wall has no business advertising it.
+/// yet — was left with no way to even change the theme.
+///
+/// It is the **app bar gear**, in the top-right corner where a signed-in shopper
+/// finds it — not an entry in this page's body. A guest page should not dress the
+/// same control up differently, and this page's body is the sign-in pitch and
+/// nothing else.
 class _GuestAccountTab extends StatelessWidget {
   const _GuestAccountTab({
     required this.icon,
     required this.title,
     required this.message,
     required this.onBrowse,
-    this.showSettings = false,
   });
 
   final IconData icon;
@@ -282,34 +281,12 @@ class _GuestAccountTab extends StatelessWidget {
   final String message;
   final VoidCallback onBrowse;
 
-  /// Whether this wall draws the page's Settings entry (Profile only).
-  final bool showSettings;
-
   @override
   Widget build(BuildContext context) {
     return Stack(
       children: [
         AppConstants.noiseOverlay(opacity: 0.03),
-        SafeArea(
-          // The sign-in pitch stays centred in the room above the page's foot,
-          // where the signed-in Profile keeps its settings card. Pinning the
-          // entry there (rather than hanging it under "Keep browsing") keeps the
-          // guest page's furniture in the same place as the real one's.
-          child: Column(
-            children: [
-              Expanded(child: _buildSignInPitch(context)),
-              if (showSettings)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  child: SoleCard(
-                    color: AppConstants.surfaceLight,
-                    padding: EdgeInsets.zero,
-                    child: _settingsRow(context),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        SafeArea(child: _buildSignInPitch(context)),
       ],
     );
   }
@@ -381,30 +358,6 @@ class _GuestAccountTab extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  /// The same labelled row the signed-in Profile page carries at its foot —
-  /// icon, title, chevron — so the entry a guest taps looks like the entry an
-  /// account holder taps.
-  Widget _settingsRow(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: ListTile(
-        dense: true,
-        leading: const Icon(
-          Icons.settings_outlined,
-          color: AppConstants.primary,
-          size: 22,
-        ),
-        title: Text('Settings', style: AppConstants.bodyStyle(fontSize: 14)),
-        trailing: Icon(Icons.chevron_right, color: AppConstants.borderGray),
-        onTap: () {
-          Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
-        },
       ),
     );
   }
