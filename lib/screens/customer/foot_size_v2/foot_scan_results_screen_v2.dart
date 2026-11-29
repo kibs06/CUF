@@ -8,6 +8,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/foot_measurement_provider.dart';
 import '../../../providers/v2/scan_session_controller.dart';
 import '../../../utils/foot_measurement_utils.dart' show euToUs, euToUk;
+import '../../../widgets/auth/require_sign_in.dart';
 
 /// Foot Size 2.0 results — the premium end of the scan flow.
 ///
@@ -128,6 +129,17 @@ class _FootScanResultsScreenV2State extends State<FootScanResultsScreenV2>
   // ── Save (adjusted sizes win; adjustment recorded in the reason) ──
 
   Future<void> _saveToProfile() async {
+    // The scan itself is open to a guest; the result it produces belongs to an
+    // account. This used to return on `userId == null` without a word, so the
+    // button looked broken. Ask for the account, then save what was measured.
+    final signedIn = await requireSignIn(
+      context,
+      reason:
+          'Scan results are saved to your account so product pages can '
+          'fit-check against them. Sign in to keep this one.',
+    );
+    if (!signedIn || !mounted) return;
+
     final auth = context.read<AuthProvider>();
     final provider = context.read<FootMeasurementProvider>();
     final userId = auth.currentUser?['id']?.toString();

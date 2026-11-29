@@ -107,7 +107,7 @@ void main() {
     expect(find.text('Account & Security'), findsOneWidget);
     expect(find.text('Sign in to manage your account'), findsOneWidget);
     expect(find.text('Size Your Foot'), findsOneWidget);
-    expect(find.text('Sign in to save your size'), findsOneWidget);
+    expect(find.text('Measure now · sign in to save'), findsOneWidget);
     expect(find.text('My Addresses'), findsOneWidget);
     expect(find.text('Sign in to save addresses'), findsOneWidget);
     // Nothing to switch and nothing to end, so these stay off the screen.
@@ -116,17 +116,23 @@ void main() {
     expect(find.text('Request Account Deletion'), findsNothing);
   });
 
-  testWidgets('tapping a guest\'s account row asks for an account, it does not '
-      'open the screen', (tester) async {
-    await pumpSettings(tester, signedIn: false);
+  testWidgets(
+    'tapping a guest\'s addresses row asks for an account, it does not '
+    'open the screen',
+    (tester) async {
+      // Size Your Foot is no longer in this list: measuring is open to a guest
+      // and only saving asks for an account, further in. Addresses have nothing
+      // to show to someone without one, so the row asks on the tap.
+      await pumpSettings(tester, signedIn: false);
 
-    await tester.tap(find.text('Size Your Foot'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('My Addresses'));
+      await tester.pumpAndSettle();
 
-    // The gate's sheet, with this row's own reason — not the foot-size screen.
-    expect(find.text('Sign in to continue'), findsOneWidget);
-    expect(find.textContaining('fit-check'), findsOneWidget);
-  });
+      // The gate's sheet, with this row's own reason — not the address book.
+      expect(find.text('Sign in to continue'), findsOneWidget);
+      expect(find.textContaining('Delivery addresses'), findsOneWidget);
+    },
+  );
 
   testWidgets('the row reports a pinned mode without the device suffix', (
     tester,

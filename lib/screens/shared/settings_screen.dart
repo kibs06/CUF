@@ -125,14 +125,19 @@ class SettingsScreen extends StatelessWidget {
                   title: 'Size Your Foot',
                   subtitle: auth.isAuthenticated
                       ? footProfileSummary(auth.profile)
-                      : 'Sign in to save your size',
-                  onTap: () => _openAccountScreen(
-                    context,
-                    const SizeYourFootScreen(),
-                    reason:
-                        'Your size is saved on your account so every product '
-                        'page can fit-check against it. Sign in to keep one.',
-                  ),
+                      : 'Measure now · sign in to save',
+                  // Open to everyone (2026-11-29): measuring a foot needs no
+                  // account, and a guest deciding whether to sign up is exactly
+                  // who benefits from seeing it work. The saves inside ask for
+                  // the account — `_ManualSizePanel._save` and the scan's results
+                  // screens — so nothing is stored without a session.
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const SizeYourFootScreen(),
+                      ),
+                    );
+                  },
                 ),
                 _settingsRow(
                   context: context,

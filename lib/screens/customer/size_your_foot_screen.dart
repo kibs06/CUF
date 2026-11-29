@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../constants/app_constants.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/auth/require_sign_in.dart';
 import '../../widgets/foot_size_picker.dart';
 import 'foot_size_v2/foot_scan_setup_screen_v2.dart';
 
@@ -104,8 +105,7 @@ class _SizeYourFootScreenState extends State<SizeYourFootScreen> {
         ),
         child: Row(
           children: [
-            for (var i = 0; i < _tabs.length; i++)
-              Expanded(child: _segment(i)),
+            for (var i = 0; i < _tabs.length; i++) Expanded(child: _segment(i)),
           ],
         ),
       ),
@@ -171,7 +171,23 @@ class _ManualSizePanel extends StatefulWidget {
 class _ManualSizePanelState extends State<_ManualSizePanel> {
   bool _saving = false;
 
+  /// **Measuring is open, keeping is not** (2026-11-29).
+  ///
+  /// A guest reaches this screen from Settings and may pick a size, scan, and
+  /// see the recommendation — that is the point of letting them in. Pressing
+  /// save is what would write to a profile, so that is where the account is
+  /// asked for; `requireSignIn` returns true at once when a session already
+  /// exists, and a guest who signs in from here has the size they just chose
+  /// saved without picking it again.
   Future<void> _save(FootSizeSelection selection) async {
+    final signedIn = await requireSignIn(
+      context,
+      reason:
+          'Your size is saved on your account so every product page can '
+          'fit-check against it. Sign in to keep this one.',
+    );
+    if (!signedIn || !mounted) return;
+
     setState(() => _saving = true);
     final auth = context.read<AuthProvider>();
     final saved = await auth.saveFootProfile(

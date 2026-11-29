@@ -9,6 +9,7 @@ import '../../providers/foot_measurement_provider.dart';
 import '../../services/diag_logger.dart' show navDiag;
 import '../../utils/foot_measurement_utils.dart';
 import '../../utils/size_key.dart';
+import '../../widgets/auth/require_sign_in.dart';
 
 /// Results screen displaying foot measurements and size recommendations.
 ///
@@ -130,6 +131,19 @@ class _FootResultsScreenState extends State<FootResultsScreen> {
   }
 
   Future<void> _saveToProfile() async {
+    // A guest may run the scan (the screen behind this one is open to them) but
+    // a result is written against an account. This used to fall through the
+    // `userId == null` check below in silence, so pressing save did nothing at
+    // all and said nothing; ask for the account instead, then carry on with the
+    // save the shopper already confirmed.
+    final signedIn = await requireSignIn(
+      context,
+      reason:
+          'Scan results are saved to your account so product pages can '
+          'fit-check against them. Sign in to keep this one.',
+    );
+    if (!signedIn || !mounted) return;
+
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final measurementProvider = Provider.of<FootMeasurementProvider>(context, listen: false);
     final userId = auth.currentUser?['id']?.toString();
