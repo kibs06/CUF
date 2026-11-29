@@ -38,6 +38,7 @@
 library;
 
 import '../utils/shoe_model_resolver.dart';
+import 'shoe_model_index.dart';
 import 'shoe_model_service.dart';
 
 /// What one prefetch attempt did.
@@ -85,13 +86,13 @@ class TryOnPrefetchResult {
 
   /// A log-safe line. Never shown to a customer.
   String get summary => switch (outcome) {
-        TryOnPrefetchOutcome.disabled => 'prefetch off',
-        TryOnPrefetchOutcome.noModel => 'no model for this product',
-        TryOnPrefetchOutcome.alreadyCached => 'model already cached',
-        TryOnPrefetchOutcome.downloaded =>
-          'model cached (${spec == null ? '?' : 'v${spec!.version}'})',
-        TryOnPrefetchOutcome.failed => 'prefetch failed: $cause',
-      };
+    TryOnPrefetchOutcome.disabled => 'prefetch off',
+    TryOnPrefetchOutcome.noModel => 'no model for this product',
+    TryOnPrefetchOutcome.alreadyCached => 'model already cached',
+    TryOnPrefetchOutcome.downloaded =>
+      'model cached (${spec == null ? '?' : 'v${spec!.version}'})',
+    TryOnPrefetchOutcome.failed => 'prefetch failed: $cause',
+  };
 }
 
 /// Resolve → ensure local, with every failure turned into a result.
@@ -113,10 +114,29 @@ class TryOnPrefetch {
   /// same-future-only cleanup rule as `ShoeModelService._inFlight`.
   final Map<String, Future<TryOnPrefetchResult>> _inFlight = {};
 
-  TryOnPrefetch({
+  /// What this phone already resolved for each product, used when the table
+  /// cannot be read (see `shoe_model_index.dart`). Default is the real store;
+  /// injectable so a test can drive both the warm and the offline path.
+  final ShoeModelIndex index;
+
+  factory TryOnPrefetch({
     ShoeModelService? models,
+    required bool enabled,
+    ShoeModelIndex? index,
+  }) {
+    final service = models ?? ShoeModelService();
+    return TryOnPrefetch._(
+      models: service,
+      enabled: enabled,
+      index: index ?? ShoeModelIndex(models: service),
+    );
+  }
+
+  TryOnPrefetch._({
+    required this.models,
     required this.enabled,
-  }) : models = models ?? ShoeModelService();
+    required this.index,
+  });
 
   /// Warms the cache for [productId] as it will be rendered for [variantId].
   ///
@@ -143,7 +163,8 @@ class TryOnPrefetch {
     // `anyVariant` is part of the key: the two questions have different answers
     // for a product whose only rows are colour-scoped, so one must never be
     // served the other's future.
-    final key = '$productId::${variantId ?? ''}::${anyVariant ? 'any' : 'scoped'}';
+    final key =
+        '$productId::${variantId ?? ''}::${anyVariant ? 'any' : 'scoped'}';
     final existing = _inFlight[key];
     if (existing != null) return existing;
 
@@ -153,11 +174,9 @@ class TryOnPrefetch {
       anyVariant: anyVariant,
     );
     _inFlight[key] = future;
-    future
-        .whenComplete(() {
-          if (identical(_inFlight[key], future)) _inFlight.remove(key);
-        })
-        .ignore();
+    future.whenComplete(() {
+      if (identical(_inFlight[key], future)) _inFlight.remove(key);
+    }).ignore();
     return future;
   }
 
@@ -166,7 +185,17 @@ class TryOnPrefetch {
     String? variantId,
     bool anyVariant = false,
   }) async {
+    final indexKey = ShoeModelIndex.keyFor(
+      productId: productId,
+      variantId: variantId,
+      anyVariant: anyVariant,
+    );
+
     ShoeModelSpec? spec;
+
+    /// True when the spec came from the device's own index because the table
+    /// could not be read — a model this phone can draw with no network.
+    var remembered = false;
     try {
       spec = await models.resolveForProduct(
         productId,
@@ -175,11 +204,18 @@ class TryOnPrefetch {
       );
     } catch (e) {
       // A missing table (the migration is not applied), a dropped connection,
-      // an RLS refusal — all the same to the page: no model, no problem.
-      return TryOnPrefetchResult(
-        outcome: TryOnPrefetchOutcome.failed,
-        cause: e,
-      );
+      // an RLS refusal. The catalogue has nothing to say, so the device answers
+      // — and it only answers for a spec whose verified file is still on disk.
+      // A remembered model is drawn exactly as a warm one is; anything else is
+      // the same silent failure the page has always handled.
+      spec = await index.recall(indexKey);
+      if (spec == null) {
+        return TryOnPrefetchResult(
+          outcome: TryOnPrefetchOutcome.failed,
+          cause: e,
+        );
+      }
+      remembered = true;
     }
 
     if (spec == null) {
@@ -188,6 +224,13 @@ class TryOnPrefetch {
 
     try {
       final file = await models.ensureLocal(spec);
+      if (!remembered) {
+        // Only a spec whose bytes are cached and verified is worth remembering:
+        // the entry is a claim that this phone can draw the shoe, and a claim
+        // made before the file exists is how an offline page opens a viewer it
+        // cannot fill.
+        await index.remember(indexKey, spec);
+      }
       return TryOnPrefetchResult(
         outcome: file.fromCache
             ? TryOnPrefetchOutcome.alreadyCached
@@ -197,10 +240,13 @@ class TryOnPrefetch {
       );
     } catch (e) {
       // Integrity mismatch, storage 404, an unwritable cache directory — the
-      // customer sees nothing, which is the entire promise of this class.
+      // customer sees nothing, which is the entire promise of this class. A
+      // remembered spec that no longer renders is not evidence any more, so it
+      // is dropped from the result rather than handed to a page that would
+      // draw an entry from it.
       return TryOnPrefetchResult(
         outcome: TryOnPrefetchOutcome.failed,
-        spec: spec,
+        spec: remembered ? null : spec,
         cause: e,
       );
     }

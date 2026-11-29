@@ -146,8 +146,29 @@ class ShoeModelSpec {
     );
   }
 
+  /// This spec in the row shape [fromRow] parses.
+  ///
+  /// The device index stores it this way on purpose: a remembered spec goes back
+  /// through the same validation as a row from the database, so a corrupt store
+  /// can only ever produce "no model", never a half-valid one.
+  Map<String, dynamic> toRow() => <String, dynamic>{
+    'id': id,
+    'variant_id': variantId,
+    'storage_path': storagePath,
+    'sha256': sha256,
+    'version': version,
+    'authored_size_eu': authoredSizeEu,
+    'authored_length_mm': authoredLengthMm,
+    'shoe_side': shoeSide,
+    'material_map': materialMap,
+    'alignment_json': alignmentJson,
+    'triangle_count': triangleCount,
+    'file_size_bytes': fileSizeBytes,
+  };
+
   @override
-  String toString() => 'ShoeModelSpec(id: $id, variant: $variantId, '
+  String toString() =>
+      'ShoeModelSpec(id: $id, variant: $variantId, '
       'version: $version, sha: ${sha256.substring(0, 8)}…)';
 }
 
@@ -177,8 +198,9 @@ ShoeModelSpec? resolveShoeModel({
 
   List<ShoeModelSpec> pool;
   if (variantId != null) {
-    final overrides =
-        models.where((m) => m.variantId == variantId).toList(growable: false);
+    final overrides = models
+        .where((m) => m.variantId == variantId)
+        .toList(growable: false);
     // No override for this colour ⇒ fall back to the default model, never
     // to another colour's asset.
     pool = overrides.isNotEmpty
@@ -197,7 +219,8 @@ ShoeModelSpec? resolveShoeModel({
 
   if (pool.isEmpty) return null;
 
-  final sorted = [...pool]..sort((a, b) {
+  final sorted = [...pool]
+    ..sort((a, b) {
       final byVersion = b.version.compareTo(a.version);
       return byVersion != 0 ? byVersion : b.id.compareTo(a.id);
     });

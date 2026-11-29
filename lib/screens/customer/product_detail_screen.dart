@@ -1433,9 +1433,13 @@ class _ProductDetailViewState extends State<_ProductDetailView>
   /// notice quiet (it keyed on a live row), so a product with a real model — on
   /// a phone whose one-row read hit a mobile-data blip while the prefetch had
   /// not even started — lost its only 3D entry with nothing on screen to tap.
-  /// The failure is remembered here so [_shoePreviewNotice] can say its sentence
-  /// and offer Retry. It still draws no icon: an icon on an unknown fact opens a
-  /// viewer that can only apologise.
+  ///
+  /// Its reader is [_shoePreviewNotice]: the page cannot say whether this product
+  /// has a model, so it says *that* — sentence and Retry — instead of staying
+  /// silent. It deliberately does not draw the icon: an errored read is a failure
+  /// to answer, and an entry on a guess is the apology the icon rule exists to
+  /// avoid. What can honestly put the icon back offline is the prefetch's device
+  /// index, which only answers for a model this phone already holds.
   bool _liveModelRowCheckFailed = false;
 
   Future<void> _checkLiveModelRow() async {
@@ -1511,6 +1515,17 @@ class _ProductDetailViewState extends State<_ProductDetailView>
   /// spec or the page's own catalogue read finds a live row; the viewer resolves
   /// the bytes itself when the prefetch has not landed yet
   /// ([_openShoePreview]'s `forProduct` door).
+  ///
+  /// ⚠️ **Offline is the prefetch's question, not this page's** (2026-11-29).
+  /// An errored read used to hide the icon even for a product whose model was
+  /// already on the phone, because nothing but `product_models` could name the
+  /// model. `TryOnPrefetch` now falls back to the device index, which remembers
+  /// the spec only while its verified file is still in the cache — so a `spec`
+  /// here means "this phone can draw it", with no network involved, and the
+  /// icon needs no new rule. A failed read is *not* evidence of a model: drawing
+  /// the icon from it would put a button on the majority of the catalogue, whose
+  /// only possible outcome is the viewer's apology. Those pages get the notice's
+  /// sentence and its Retry instead.
   ///
   /// A product with no live model still gets no icon, so the viewer is never an
   /// apology with nothing to show.

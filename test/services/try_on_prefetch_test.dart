@@ -1,10 +1,13 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:app/services/shoe_model_index.dart';
 import 'package:app/services/shoe_model_service.dart';
 import 'package:app/services/try_on_prefetch.dart';
+import 'package:app/utils/shoe_model_resolver.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The prefetch warms a cache while the customer is reading a product page, so
 /// its one non-negotiable property is that **nothing it can be given makes it
@@ -16,10 +19,15 @@ import 'package:flutter_test/flutter_test.dart';
 /// The second property is that a failure is still a *result*: every outcome the
 /// page ignores is one a log can read, so "silent" never means "unexplained".
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late Directory tempRoot;
   late Directory cacheDir;
+  late SharedPreferences prefs;
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    prefs = await SharedPreferences.getInstance();
     tempRoot = await Directory.systemTemp.createTemp('try_on_prefetch_test');
     cacheDir = Directory('${tempRoot.path}${Platform.pathSeparator}cache');
   });
@@ -34,7 +42,8 @@ void main() {
   String shaOf(List<int> bytes) => sha256.convert(bytes).toString();
 
   /// A `product_models` row shaped like the hosted table's.
-  Map<String, dynamic> rowFor(Uint8List bytes, {int id = 1, int version = 1}) => {
+  Map<String, dynamic> rowFor(Uint8List bytes, {int id = 1, int version = 1}) =>
+      {
         'id': id,
         'variant_id': null,
         'storage_path': 'store-1/product-1/model.glb',
@@ -47,26 +56,30 @@ void main() {
     _FakeModelSource source, {
     bool enabled = true,
     Future<Directory> Function()? cache,
-  }) =>
-      TryOnPrefetch(
-        enabled: enabled,
-        models: ShoeModelService(
-          dataSource: source,
-          cacheDirectoryProvider: cache ?? () async => cacheDir,
-        ),
-      );
+  }) => TryOnPrefetch(
+    enabled: enabled,
+    models: ShoeModelService(
+      dataSource: source,
+      cacheDirectoryProvider: cache ?? () async => cacheDir,
+    ),
+  );
 
   group('the switch is the first gate', () {
     test('off means no read and no download', () async {
       final source = _FakeModelSource()..rows = [rowFor(bytesOf(64))];
 
-      final result = await prefetchWith(source, enabled: false)
-          .prefetch(productId: 'product-1');
+      final result = await prefetchWith(
+        source,
+        enabled: false,
+      ).prefetch(productId: 'product-1');
 
       expect(result.outcome, TryOnPrefetchOutcome.disabled);
       expect(result.hasLocalModel, isFalse);
-      expect(source.rowsCalls, 0,
-          reason: 'a disabled prefetch must not touch the model table');
+      expect(
+        source.rowsCalls,
+        0,
+        reason: 'a disabled prefetch must not touch the model table',
+      );
       expect(source.downloadCalls, 0);
       expect(result.summary, contains('off'));
     });
@@ -79,7 +92,9 @@ void main() {
         ..rows = [rowFor(bytes)]
         ..files = {'store-1/product-1/model.glb': bytes};
 
-      final result = await prefetchWith(source).prefetch(productId: 'product-1');
+      final result = await prefetchWith(
+        source,
+      ).prefetch(productId: 'product-1');
 
       expect(result.outcome, TryOnPrefetchOutcome.downloaded);
       expect(result.hasLocalModel, isTrue);
@@ -117,8 +132,9 @@ void main() {
         ]
         ..files = {'store-9/jbc-crown/model.glb': bytes};
 
-      final result =
-          await prefetchWith(source).prefetch(productId: 'product-1');
+      final result = await prefetchWith(
+        source,
+      ).prefetch(productId: 'product-1');
 
       expect(result.outcome, TryOnPrefetchOutcome.downloaded);
       expect(result.hasLocalModel, isTrue);
@@ -174,7 +190,8 @@ void main() {
       expect(
         source.rowsCalls,
         2,
-        reason: 'the two questions must not share one in-flight future — their '
+        reason:
+            'the two questions must not share one in-flight future — their '
             'answers differ for exactly this product',
       );
     });
@@ -193,15 +210,19 @@ void main() {
       ]);
 
       expect(results.map((r) => r.outcome).toSet().length, 1);
-      expect(source.rowsCalls, 1,
-          reason: 'one page view must not become three table reads');
+      expect(
+        source.rowsCalls,
+        1,
+        reason: 'one page view must not become three table reads',
+      );
     });
   });
 
   group('every failure is a result, never an exception', () {
     test('a product with no models', () async {
-      final result = await prefetchWith(_FakeModelSource())
-          .prefetch(productId: 'product-1');
+      final result = await prefetchWith(
+        _FakeModelSource(),
+      ).prefetch(productId: 'product-1');
 
       expect(result.outcome, TryOnPrefetchOutcome.noModel);
       expect(result.hasLocalModel, isFalse);
@@ -214,7 +235,9 @@ void main() {
       final source = _FakeModelSource()
         ..rowsError = Exception('relation "product_models" does not exist');
 
-      final result = await prefetchWith(source).prefetch(productId: 'product-1');
+      final result = await prefetchWith(
+        source,
+      ).prefetch(productId: 'product-1');
 
       expect(result.outcome, TryOnPrefetchOutcome.failed);
       expect(result.cause, isNotNull);
@@ -225,20 +248,26 @@ void main() {
       final source = _FakeModelSource()
         ..rowsError = const SocketException('no route to host');
 
-      final result = await prefetchWith(source).prefetch(productId: 'product-1');
+      final result = await prefetchWith(
+        source,
+      ).prefetch(productId: 'product-1');
 
       expect(result.outcome, TryOnPrefetchOutcome.failed);
     });
 
     test('a storage download that 404s', () async {
-      final source = _FakeModelSource()
-        ..rows = [rowFor(bytesOf(64))];
+      final source = _FakeModelSource()..rows = [rowFor(bytesOf(64))];
 
-      final result = await prefetchWith(source).prefetch(productId: 'product-1');
+      final result = await prefetchWith(
+        source,
+      ).prefetch(productId: 'product-1');
 
       expect(result.outcome, TryOnPrefetchOutcome.failed);
-      expect(result.spec, isNotNull,
-          reason: 'the model resolved; the download is what failed');
+      expect(
+        result.spec,
+        isNotNull,
+        reason: 'the model resolved; the download is what failed',
+      );
       expect(result.hasLocalModel, isFalse);
     });
 
@@ -252,12 +281,17 @@ void main() {
         ..rows = [rowFor(good)]
         ..files = {'store-1/product-1/model.glb': swapped};
 
-      final result = await prefetchWith(source).prefetch(productId: 'product-1');
+      final result = await prefetchWith(
+        source,
+      ).prefetch(productId: 'product-1');
 
       expect(result.outcome, TryOnPrefetchOutcome.failed);
       expect(result.path, isNull);
-      expect(cacheDir.existsSync() ? cacheDir.listSync() : const [], isEmpty,
-          reason: 'nothing unverified is ever written to the cache');
+      expect(
+        cacheDir.existsSync() ? cacheDir.listSync() : const [],
+        isEmpty,
+        reason: 'nothing unverified is ever written to the cache',
+      );
     });
 
     test('a cache directory that cannot be created', () async {
@@ -287,9 +321,96 @@ void main() {
           },
         ];
 
-      final result = await prefetchWith(source).prefetch(productId: 'product-1');
+      final result = await prefetchWith(
+        source,
+      ).prefetch(productId: 'product-1');
 
       expect(result.outcome, TryOnPrefetchOutcome.noModel);
+    });
+  });
+
+  group('offline, the device index answers for a shoe it can actually draw', () {
+    /// A prefetch whose table read fails, sharing [cacheDir] and [prefs] with
+    /// the index under test — the shape of a phone with no connection.
+    TryOnPrefetch offlinePrefetch(ShoeModelIndex index) => TryOnPrefetch(
+      enabled: true,
+      models: ShoeModelService(
+        dataSource: _FakeModelSource()
+          ..rowsError = const SocketException('Network is unreachable'),
+        cacheDirectoryProvider: () async => cacheDir,
+      ),
+      index: index,
+    );
+
+    ShoeModelIndex indexWithCache() => ShoeModelIndex(
+      models: ShoeModelService(
+        dataSource: _FakeModelSource(),
+        cacheDirectoryProvider: () async => cacheDir,
+      ),
+      preferences: prefs,
+    );
+
+    test(
+      'a remembered model whose file is on disk opens with no network',
+      () async {
+        // ⚠️ The case this whole index exists for: the row read throws, the bytes
+        // are already on the phone, and the customer still gets their 3D entry —
+        // with the same verified file the warm path would have used.
+        final bytes = bytesOf(128);
+        final spec = ShoeModelSpec.fromRow(rowFor(bytes))!;
+        await cacheDir.create(recursive: true);
+        await File(
+          ShoeModelService.cachePathFor(spec, cacheDir),
+        ).writeAsBytes(bytes);
+
+        final index = indexWithCache();
+        await index.remember(
+          ShoeModelIndex.keyFor(productId: 'product-1'),
+          spec,
+        );
+
+        final result = await offlinePrefetch(
+          index,
+        ).prefetch(productId: 'product-1');
+
+        expect(result.outcome, TryOnPrefetchOutcome.alreadyCached);
+        expect(result.spec?.id, spec.id);
+        expect(result.hasLocalModel, isTrue);
+        expect(File(result.path!).existsSync(), isTrue);
+      },
+    );
+
+    test('nothing remembered is a failure, and no spec for the page', () async {
+      // A product this phone has never drawn: no icon (the page reads `spec`),
+      // and the notice keeps its sentence and Retry.
+      final result = await offlinePrefetch(
+        indexWithCache(),
+      ).prefetch(productId: 'product-1');
+
+      expect(result.outcome, TryOnPrefetchOutcome.failed);
+      expect(result.spec, isNull);
+    });
+
+    test('a remembered model whose file was evicted is not evidence', () async {
+      // The index outlives the cache budget, so the answer has to be re-checked
+      // against the filesystem — otherwise the icon appears and the viewer can
+      // only apologise.
+      final bytes = bytesOf(64);
+      final spec = ShoeModelSpec.fromRow(rowFor(bytes))!;
+      await cacheDir.create(recursive: true);
+      final file = File(ShoeModelService.cachePathFor(spec, cacheDir));
+      await file.writeAsBytes(bytes);
+
+      final index = indexWithCache();
+      await index.remember(ShoeModelIndex.keyFor(productId: 'product-1'), spec);
+      await file.delete();
+
+      final result = await offlinePrefetch(
+        index,
+      ).prefetch(productId: 'product-1');
+
+      expect(result.outcome, TryOnPrefetchOutcome.failed);
+      expect(result.spec, isNull);
     });
   });
 }

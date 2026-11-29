@@ -158,6 +158,14 @@ void main() {
         contains('defaultTargetPlatform == TargetPlatform.android'),
         reason: 'iOS has no renderer, so the icon must not lead there',
       );
+      expect(
+        live,
+        isNot(contains('_liveModelRowCheckFailed')),
+        reason:
+            'an errored read is not evidence of a model: the icon is drawn from '
+            'the prefetch, which answers offline from the device index only '
+            'while the verified file is on disk',
+      );
       expect(icon, contains('_hasLivePreviewModel'));
       expect(
         icon,
