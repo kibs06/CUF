@@ -183,7 +183,8 @@ class _ConnectivityBannerState extends State<ConnectivityBanner>
   }
 
   /// What the offline state looks like after [readTime]: the same pending
-  /// amber, the same corner, a 40 px circle instead of a band across the page.
+  /// amber, centred where the band's sentence was, as a 40 px circle instead of
+  /// a band across the page.
   ///
   /// The spinner is the whole message — "still trying" — so the text is gone
   /// rather than truncated, and the label survives for screen readers.
@@ -191,11 +192,11 @@ class _ConnectivityBannerState extends State<ConnectivityBanner>
     return SafeArea(
       bottom: false,
       child: Align(
-        alignment: Alignment.topLeft,
+        alignment: Alignment.topCenter,
         child: Semantics(
           label: 'No internet connection, retrying',
           child: Container(
-            margin: const EdgeInsets.fromLTRB(16, 8, 0, 0),
+            margin: const EdgeInsets.only(top: 8),
             width: 40,
             height: 40,
             padding: const EdgeInsets.all(11),
