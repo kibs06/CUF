@@ -74,68 +74,77 @@ class SettingsScreen extends StatelessWidget {
             const SizedBox(height: 8),
 
             // ── Account Section ──────────────────────────────────
-            _sectionHeader('Account'),
-            _buildSection([
-              _settingsRow(
-                context: context,
-                icon: Icons.security_outlined,
-                title: 'Account & Security',
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const AccountSecurityScreen(),
-                    ),
-                  );
-                },
-              ),
-              // Customer-only: a seller has no foot profile and no delivery
-              // address book, so both rows would only drop them into empty
-              // customer screens. Gated on `roleCustomer` rather than "not a
-              // seller", so an admin does not inherit them either — the same
-              // convention the profile screen's rows use.
-              //
-              // This screen is reachable from the seller profile's settings
-              // icon (it is the only way a seller picks Light/Dark), which is
-              // why the gate lives here rather than on the entry point.
-              if (auth.userRole == AppConstants.roleCustomer) ...[
-                // ONE entry for the foot size. The AR scan (Foot Size 2.0) and
-                // manual entry are swipable panels inside, so the two paths
-                // cannot drift apart in the menu. The subtitle names the current
-                // value and where it came from, so the customer can see what the
-                // app believes before changing it.
+            // A guest reaches this screen from the guest Profile tab's own
+            // Settings entry (2026-11-29), and every row here is about an
+            // account they do not have yet: Account & Security with no
+            // session, Switch Account with nothing to switch, foot size and
+            // addresses that belong to a signed-in customer. Theme, Legal
+            // and Support are what a guest came for, so the section is
+            // absent without a session rather than present and inert.
+            if (auth.isAuthenticated) ...[
+              _sectionHeader('Account'),
+              _buildSection([
                 _settingsRow(
                   context: context,
-                  icon: Icons.straighten_outlined,
-                  title: 'Size Your Foot',
-                  subtitle: footProfileSummary(auth.profile),
+                  icon: Icons.security_outlined,
+                  title: 'Account & Security',
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => const SizeYourFootScreen(),
+                        builder: (_) => const AccountSecurityScreen(),
                       ),
                     );
                   },
                 ),
+                // Customer-only: a seller has no foot profile and no delivery
+                // address book, so both rows would only drop them into empty
+                // customer screens. Gated on `roleCustomer` rather than "not a
+                // seller", so an admin does not inherit them either — the same
+                // convention the profile screen's rows use.
+                //
+                // This screen is reachable from the seller profile's settings
+                // icon (it is the only way a seller picks Light/Dark), which is
+                // why the gate lives here rather than on the entry point.
+                if (auth.userRole == AppConstants.roleCustomer) ...[
+                  // ONE entry for the foot size. The AR scan (Foot Size 2.0) and
+                  // manual entry are swipable panels inside, so the two paths
+                  // cannot drift apart in the menu. The subtitle names the current
+                  // value and where it came from, so the customer can see what the
+                  // app believes before changing it.
+                  _settingsRow(
+                    context: context,
+                    icon: Icons.straighten_outlined,
+                    title: 'Size Your Foot',
+                    subtitle: footProfileSummary(auth.profile),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const SizeYourFootScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  _settingsRow(
+                    context: context,
+                    icon: Icons.location_on_outlined,
+                    title: 'My Addresses',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const AddressBookScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
                 _settingsRow(
                   context: context,
-                  icon: Icons.location_on_outlined,
-                  title: 'My Addresses',
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const AddressBookScreen(),
-                      ),
-                    );
-                  },
+                  icon: Icons.swap_horiz,
+                  title: 'Switch Account',
+                  onTap: () => _openSwitchAccount(context),
                 ),
-              ],
-              _settingsRow(
-                context: context,
-                icon: Icons.swap_horiz,
-                title: 'Switch Account',
-                onTap: () => _openSwitchAccount(context),
-              ),
-            ]),
+              ]),
+            ],
             const SizedBox(height: 16),
 
             // ── Appearance Section ───────────────────────────────
@@ -216,12 +225,15 @@ class SettingsScreen extends StatelessWidget {
                   );
                 },
               ),
-              _settingsRow(
-                context: context,
-                icon: Icons.delete_outline,
-                title: 'Request Account Deletion',
-                onTap: () => _confirmAccountDeletion(context, auth),
-              ),
+              // A guest has no account to delete; the call behind this
+              // row is scoped to the signed-in user.
+              if (auth.isAuthenticated)
+                _settingsRow(
+                  context: context,
+                  icon: Icons.delete_outline,
+                  title: 'Request Account Deletion',
+                  onTap: () => _confirmAccountDeletion(context, auth),
+                ),
             ]),
             const SizedBox(height: 16),
 
@@ -269,22 +281,24 @@ class SettingsScreen extends StatelessWidget {
             const SizedBox(height: 16),
 
             // ── Logout Button ────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.logout, color: AppConstants.error),
-                label: Text(
-                  'Log Out',
-                  style: AppConstants.bodyStyle(color: AppConstants.error),
+            if (auth.isAuthenticated) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.logout, color: AppConstants.error),
+                  label: Text(
+                    'Log Out',
+                    style: AppConstants.bodyStyle(color: AppConstants.error),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: AppConstants.error.withValues(alpha: 0.4)),
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () => _confirmLogout(context, auth),
                 ),
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: AppConstants.error.withValues(alpha: 0.4)),
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: () => _confirmLogout(context, auth),
               ),
-            ),
+            ],
             const SizedBox(height: 16),
             // Version info
             Center(

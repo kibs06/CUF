@@ -99,6 +99,9 @@ class _CustomerShellState extends State<CustomerShell> {
             'Your orders, addresses and saved shoe size live in your account. '
             'Create one when you are ready — browsing stays open.',
         onBrowse: browse,
+        // Theme, About, Terms, Help: none of it needs an account, and offline
+        // this is the only Profile content that can work at all.
+        showSettings: true,
       ),
     ];
   }
@@ -256,18 +259,30 @@ class _CustomerShellState extends State<CustomerShell> {
 /// The account tabs stay tappable — they are where a shopper looks for their
 /// account — and this page is the honest answer: here is what signing in gives
 /// you, here is the button, and browsing stays one tap away.
+///
+/// ⚠️ **Settings is not an account surface** (2026-11-29). It was gated behind
+/// sign-in on the reasoning that a guest has nothing to set, but the screen is
+/// mostly things that need no session and no connection: Light / Dark, About,
+/// Terms, What's New, Help. A shopper who cannot sign in — offline, no account
+/// yet — was left with no way to even change the theme, so this page offers the
+/// same entry the signed-in Profile page does. [_showSettings] is on only for
+/// the Profile tab: the Notifications wall has no business advertising it.
 class _GuestAccountTab extends StatelessWidget {
   const _GuestAccountTab({
     required this.icon,
     required this.title,
     required this.message,
     required this.onBrowse,
+    this.showSettings = false,
   });
 
   final IconData icon;
   final String title;
   final String message;
   final VoidCallback onBrowse;
+
+  /// Whether this wall draws the page's Settings entry (Profile only).
+  final bool showSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -339,6 +354,29 @@ class _GuestAccountTab extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (showSettings)
+                    TextButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const SettingsScreen(),
+                          ),
+                        );
+                      },
+                      icon: Icon(
+                        Icons.settings_outlined,
+                        size: 18,
+                        color: AppConstants.secondary.withValues(alpha: 0.6),
+                      ),
+                      label: Text(
+                        'Settings',
+                        style: AppConstants.bodyStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppConstants.secondary.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

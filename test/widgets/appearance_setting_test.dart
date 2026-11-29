@@ -30,6 +30,10 @@ void main() {
     WidgetTester tester, {
     ThemeMode initial = ThemeMode.system,
     String role = AppConstants.roleCustomer,
+    // ⚠️ Stubbed since 2026-11-29: Settings hides its account section without a
+    // session, because the guest Profile tab now offers this screen. Every
+    // fixture here is a signed-in user unless it says otherwise.
+    bool signedIn = true,
   }) async {
     final update = _MockUpdateProvider();
     when(() => update.installedVersion).thenReturn(null);
@@ -37,6 +41,7 @@ void main() {
 
     final auth = _MockAuthProvider();
     when(() => auth.userRole).thenReturn(role);
+    when(() => auth.isAuthenticated).thenReturn(signedIn);
 
     final provider = ThemeProvider(initialMode: initial);
     await tester.pumpWidget(
@@ -81,6 +86,23 @@ void main() {
 
     expect(find.text('Size Your Foot'), findsOneWidget);
     expect(find.text('My Addresses'), findsOneWidget);
+  });
+
+  testWidgets('a guest gets Theme, and none of the account rows',
+      (tester) async {
+    // ⚠️ 2026-11-29: the guest Profile tab offers a Settings entry, because
+    // Theme, About, Legal and Help need no account — and offline they are the
+    // only Profile content that works at all. Everything that belongs to an
+    // account the guest does not have must stay off the screen rather than
+    // appear and do nothing when tapped.
+    await pumpSettings(tester, signedIn: false);
+
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Theme'), findsOneWidget);
+    expect(find.text('Account & Security'), findsNothing);
+    expect(find.text('Switch Account'), findsNothing);
+    expect(find.text('Log Out'), findsNothing);
+    expect(find.text('Request Account Deletion'), findsNothing);
   });
 
   testWidgets('the row reports a pinned mode without the device suffix',
