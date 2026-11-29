@@ -111,8 +111,22 @@ class _ConnectivityBannerState extends State<ConnectivityBanner>
     super.dispose();
   }
 
+  /// How long the band takes to become the spinner, and back.
+  ///
+  /// 240 ms sits inside the range where a change reads as *the same thing
+  /// shrinking* rather than a disappearance and a new arrival. It is a transition
+  /// and nothing else: [_collapsed] is already the truth when it starts, so the
+  /// state the customer sees afterwards is correct even if a rebuild interrupts
+  /// it mid-flight (flipping `_collapsed` from an animation's completion would
+  /// leave the banner stuck whenever the widget rebuilt inside that window).
+  static const Duration collapseDuration = Duration(milliseconds: 240);
+
   @override
   Widget build(BuildContext context) {
+    // Motion is decoration here, so a phone that asks for less of it gets the
+    // end state with no tween at all.
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+
     return Stack(
       children: [
         widget.child,
@@ -129,7 +143,32 @@ class _ConnectivityBannerState extends State<ConnectivityBanner>
                   child: Opacity(opacity: _animation.value, child: child),
                 );
               },
-              child: _buildBanner(),
+              child: AnimatedSwitcher(
+                duration: reduceMotion ? Duration.zero : collapseDuration,
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                // Top-centre for both children: the band is full width and the
+                // spinner is a 40 px circle in the middle of it, so the swap is
+                // "this message, smaller" rather than a slide across the page.
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.topCenter,
+                  children: [...previous, ?current],
+                ),
+                // Fade plus a small scale: the eye follows the shrink without
+                // the band animating its width and height (a layout animation,
+                // and the jank this avoids).
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween<double>(
+                      begin: 0.92,
+                      end: 1,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: _buildBanner(),
+              ),
             ),
           ),
       ],
@@ -141,6 +180,11 @@ class _ConnectivityBannerState extends State<ConnectivityBanner>
     if (isOffline && _collapsed) return _buildOfflineSpinner();
 
     return SafeArea(
+      // Keyed by state as well as shape: without a distinct key the switcher
+      // cannot tell the band and the circle apart (both are `SafeArea`s), and it
+      // would swap them with no transition at all. It also gives "No internet
+      // connection" → "Back online" its own crossfade.
+      key: ValueKey<String>('connectivity-band-$isOffline'),
       bottom: false,
       child: Container(
         margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -190,6 +234,7 @@ class _ConnectivityBannerState extends State<ConnectivityBanner>
   /// rather than truncated, and the label survives for screen readers.
   Widget _buildOfflineSpinner() {
     return SafeArea(
+      key: const ValueKey<String>('connectivity-spinner'),
       bottom: false,
       child: Align(
         alignment: Alignment.topCenter,
