@@ -60,6 +60,17 @@ class ShoeModelIndex {
 
   static const String _storageKey = 'shoe_model_index_v1';
 
+  /// How long the index may spend answering before it gives up and says
+  /// "nothing remembered".
+  ///
+  /// ⚠️ **A bound is not politeness, it is the prefetch's contract.** This index
+  /// sits on the product page's warm path and on the offline path, and both of
+  /// them promise never to block the page. A preferences plugin that never
+  /// answers — an unregistered channel in a widget test, a wedged store on a
+  /// device — would otherwise turn "no index" into "the 3D box spins forever",
+  /// which is exactly what the full suite caught when this landed.
+  static const Duration budget = Duration(milliseconds: 300);
+
   late final Future<SharedPreferences> _preferences = _loadPreferences();
   final Future<SharedPreferences> Function() _loadPreferences;
   final DateTime Function() _clock;
@@ -78,6 +89,15 @@ class ShoeModelIndex {
   /// local file, and a claim made before the file exists is how an offline page
   /// ends up opening a viewer it cannot fill.
   Future<void> remember(String key, ShoeModelSpec spec) async {
+    try {
+      await _remember(key, spec).timeout(budget);
+    } catch (_) {
+      // Losing the memory of a cached model costs one read next time, never a
+      // page that waits.
+    }
+  }
+
+  Future<void> _remember(String key, ShoeModelSpec spec) async {
     final prefs = await _prefs();
     if (prefs == null) return;
     final entries = _read(prefs);
@@ -100,6 +120,14 @@ class ShoeModelIndex {
   /// disk** — null otherwise, which is the honest answer for a product this
   /// device has never drawn.
   Future<ShoeModelSpec?> recall(String key) async {
+    try {
+      return await _recall(key).timeout(budget);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ShoeModelSpec?> _recall(String key) async {
     final prefs = await _prefs();
     if (prefs == null) return null;
     final entry = _read(prefs)[key];
@@ -125,15 +153,19 @@ class ShoeModelIndex {
 
   /// Forgets one entry. Used by tests and by any future "clear cached models".
   Future<void> forget(String key) async {
+    try {
+      await _forget(key).timeout(budget);
+    } catch (_) {
+      /* see remember */
+    }
+  }
+
+  Future<void> _forget(String key) async {
     final prefs = await _prefs();
     if (prefs == null) return;
     final entries = _read(prefs);
     if (entries.remove(key) == null) return;
-    try {
-      await prefs.setString(_storageKey, jsonEncode(entries));
-    } catch (_) {
-      /* see remember */
-    }
+    await prefs.setString(_storageKey, jsonEncode(entries));
   }
 
   Future<SharedPreferences?> _prefs() async {
