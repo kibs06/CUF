@@ -534,6 +534,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                // The page's own door into Settings. The app bar's gear stays
+                // for a one-tap reach, but every other account surface here is
+                // a labelled row, and the icon-only control is the one entry a
+                // shopper skims past. Nothing else hangs off this card.
+                SoleCard(
+                  color: AppConstants.surfaceLight,
+                  padding: EdgeInsets.zero,
+                  child: _settingsRow(
+                    icon: Icons.settings_outlined,
+                    title: 'Settings',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const SettingsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
               ],
             ),
           ),
