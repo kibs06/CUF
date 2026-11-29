@@ -11,6 +11,7 @@ import '../../widgets/cart_icon_button.dart';
 import '../../widgets/double_back_to_exit.dart';
 import '../../widgets/hide_on_scroll_bottom_bar.dart';
 import '../../widgets/keep_alive_page.dart';
+import '../../widgets/sole_card.dart';
 import '../../widgets/sole_bottom_nav.dart';
 import '../../widgets/update_overlay.dart';
 import 'customer_home_screen.dart';
@@ -290,99 +291,121 @@ class _GuestAccountTab extends StatelessWidget {
       children: [
         AppConstants.noiseOverlay(opacity: 0.03),
         SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 84,
-                    height: 84,
-                    decoration: BoxDecoration(
-                      color: AppConstants.primary.withValues(alpha: 0.08),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(icon, size: 40, color: AppConstants.primary),
+          // The sign-in pitch stays centred in the room above the page's foot,
+          // where the signed-in Profile keeps its settings card. Pinning the
+          // entry there (rather than hanging it under "Keep browsing") keeps the
+          // guest page's furniture in the same place as the real one's.
+          child: Column(
+            children: [
+              Expanded(child: _buildSignInPitch(context)),
+              if (showSettings)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: SoleCard(
+                    color: AppConstants.surfaceLight,
+                    padding: EdgeInsets.zero,
+                    child: _settingsRow(context),
                   ),
-                  const SizedBox(height: 22),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: AppConstants.headlineStyle(fontSize: 21),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: AppConstants.bodyStyle(
-                      fontSize: 13,
-                      color: AppConstants.secondary.withValues(alpha: 0.6),
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 26),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: FilledButton(
-                      onPressed: () => openSignIn(context),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppConstants.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: AppConstants.buttonRadius,
-                        ),
-                      ),
-                      child: Text(
-                        'Sign in or create account',
-                        style: AppConstants.bodyStyle(
-                          fontWeight: FontWeight.bold,
-                          color: AppConstants.inkInverse,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  TextButton(
-                    onPressed: onBrowse,
-                    child: Text(
-                      'Keep browsing',
-                      style: AppConstants.bodyStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: AppConstants.secondary.withValues(alpha: 0.6),
-                      ),
-                    ),
-                  ),
-                  if (showSettings)
-                    TextButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const SettingsScreen(),
-                          ),
-                        );
-                      },
-                      icon: Icon(
-                        Icons.settings_outlined,
-                        size: 18,
-                        color: AppConstants.secondary.withValues(alpha: 0.6),
-                      ),
-                      label: Text(
-                        'Settings',
-                        style: AppConstants.bodyStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: AppConstants.secondary.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+                ),
+            ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSignInPitch(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(
+                color: AppConstants.primary.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 40, color: AppConstants.primary),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: AppConstants.headlineStyle(fontSize: 21),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: AppConstants.bodyStyle(
+                fontSize: 13,
+                color: AppConstants.secondary.withValues(alpha: 0.6),
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 26),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: FilledButton(
+                onPressed: () => openSignIn(context),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppConstants.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppConstants.buttonRadius,
+                  ),
+                ),
+                child: Text(
+                  'Sign in or create account',
+                  style: AppConstants.bodyStyle(
+                    fontWeight: FontWeight.bold,
+                    color: AppConstants.inkInverse,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: onBrowse,
+              child: Text(
+                'Keep browsing',
+                style: AppConstants.bodyStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: AppConstants.secondary.withValues(alpha: 0.6),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The same labelled row the signed-in Profile page carries at its foot —
+  /// icon, title, chevron — so the entry a guest taps looks like the entry an
+  /// account holder taps.
+  Widget _settingsRow(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: ListTile(
+        dense: true,
+        leading: const Icon(
+          Icons.settings_outlined,
+          color: AppConstants.primary,
+          size: 22,
+        ),
+        title: Text('Settings', style: AppConstants.bodyStyle(fontSize: 14)),
+        trailing: Icon(Icons.chevron_right, color: AppConstants.borderGray),
+        onTap: () {
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+        },
+      ),
     );
   }
 }
